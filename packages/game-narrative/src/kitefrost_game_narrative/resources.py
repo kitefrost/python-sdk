@@ -237,8 +237,8 @@ class LoreBibleResource(_BaseResource):
 class ScenesResource(_BaseResource):
     """scenes - pack-specific resource."""
 
-    def create_scene(self, project_id: str) -> Any:
-        return self._t.post(f"/v1/projects/{quote(project_id)}/game-narrative/scenes")
+    def create_scene(self, project_id: str, body: dict[str, Any]) -> Any:
+        return self._t.post(f"/v1/projects/{quote(project_id)}/game-narrative/scenes", json=body)
 
     def delete_scene(self, project_id: str, session_id: str) -> Any:
         return self._t.delete(f"/v1/projects/{quote(project_id)}/game-narrative/scenes/{quote(session_id)}")
@@ -303,8 +303,8 @@ class SessionsResource(_BaseResource):
 class StoryArcsResource(_BaseResource):
     """story-arcs - pack-specific resource."""
 
-    def create_story_arc(self, project_id: str) -> Any:
-        return self._t.post(f"/v1/projects/{quote(project_id)}/game-narrative/story-arcs")
+    def create_story_arc(self, project_id: str, body: dict[str, Any]) -> Any:
+        return self._t.post(f"/v1/projects/{quote(project_id)}/game-narrative/story-arcs", json=body)
 
     def delete_story_arc(self, project_id: str, quest_id: str) -> Any:
         return self._t.delete(f"/v1/projects/{quote(project_id)}/game-narrative/story-arcs/{quote(quest_id)}")
