@@ -48,8 +48,8 @@ class FeedbackResource(_BaseResource):
     def request_attachment_upload_url(self, body: dict[str, Any]) -> Any:
         return self._t.post("/v1/feedback/attachments/upload-url", json=body)
 
-    def submit_feedback_envelope(self) -> Any:
-        return self._t.post("/v1/feedback")
+    def submit_feedback_envelope(self, body: dict[str, Any]) -> Any:
+        return self._t.post("/v1/feedback", json=body)
 
 class ItemsResource(_BaseResource):
     """items - pack-specific resource."""
