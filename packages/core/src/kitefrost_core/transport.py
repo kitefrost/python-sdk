@@ -234,8 +234,8 @@ class Transport:
     def get(self, path: str, params: dict[str, Any] | None = None) -> Any:
         return self.request("GET", path, params=params)
 
-    def post(self, path: str, json: dict[str, Any] | None = None) -> Any:
-        return self.request("POST", path, json=json or {})
+    def post(self, path: str, json: dict[str, Any] | None = None, params: dict[str, Any] | None = None) -> Any:
+        return self.request("POST", path, json=json or {}, params=params)
 
     def patch(self, path: str, json: dict[str, Any]) -> Any:
         return self.request("PATCH", path, json=json)

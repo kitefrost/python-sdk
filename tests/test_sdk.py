@@ -698,3 +698,71 @@ def test_hello_world_pattern(httpx_mock: HTTPXMock) -> None:
         entity="blacksmith", player="alice", prompt="Player returns after slaying dragon"
     )
     assert response.text == "Ah, the Dragon Slayer returns!"
+
+
+# ---------------------------------------------------------------------------
+# export(): no "options": null (FND-20261208-C26; the route's options is a non-null object)
+# ---------------------------------------------------------------------------
+
+EXPORT_RESPONSE = {
+    "format": "ink",
+    "content": "",
+    "pack_name": "game-narrative",
+    "entity_id": None,
+    "warnings": [],
+}
+
+
+def test_export_without_options_omits_null_fields(httpx_mock: HTTPXMock) -> None:
+    import json
+
+    project = make_project(httpx_mock)
+    httpx_mock.add_response(
+        method="POST",
+        url=f"{BASE_URL}/v1/projects/{PROJECT_ID}/export",
+        json=EXPORT_RESPONSE,
+        status_code=200,
+    )
+    project.export("ink")
+    body = json.loads(httpx_mock.get_requests()[-1].content)
+    assert body == {"format": "ink"}
+
+
+def test_export_with_options_sends_them(httpx_mock: HTTPXMock) -> None:
+    import json
+
+    project = make_project(httpx_mock)
+    httpx_mock.add_response(
+        method="POST",
+        url=f"{BASE_URL}/v1/projects/{PROJECT_ID}/export",
+        json=EXPORT_RESPONSE,
+        status_code=200,
+    )
+    project.export("ink", entity_id="e1", options={"dialogue_graph": {"nodes": []}})
+    body = json.loads(httpx_mock.get_requests()[-1].content)
+    assert body == {
+        "format": "ink",
+        "entity_id": "e1",
+        "options": {"dialogue_graph": {"nodes": []}},
+    }
+
+
+@pytest.mark.asyncio
+async def test_async_export_without_options_omits_null_fields(httpx_mock: HTTPXMock) -> None:
+    import json
+
+    httpx_mock.add_response(
+        method="POST", url=f"{BASE_URL}/v1/projects", json=PROJECT_RESPONSE, status_code=201
+    )
+    project = AsyncProject(PROJECT_NAME, api_key=API_KEY, base_url=BASE_URL)
+    await project.init()
+    httpx_mock.add_response(
+        method="POST",
+        url=f"{BASE_URL}/v1/projects/{PROJECT_ID}/export",
+        json=EXPORT_RESPONSE,
+        status_code=200,
+    )
+    await project.export("ink")
+    body = json.loads(httpx_mock.get_requests()[-1].content)
+    assert body == {"format": "ink"}
+    await project.close()

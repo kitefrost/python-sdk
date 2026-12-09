@@ -1055,11 +1055,13 @@ class Project:
             entity_id: Optional entity to scope the export to.
             options: Optional format-specific options.
         """
-        body: dict[str, Any] = {
-            "format": format,
-            "entity_id": entity_id,
-            "options": options,
-        }
+        # Omit unset fields: the route's ``options`` is a non-null object, so
+        # ``"options": null`` was a 422 on every call without options (FND-20261208-C26).
+        body: dict[str, Any] = {"format": format}
+        if entity_id is not None:
+            body["entity_id"] = entity_id
+        if options is not None:
+            body["options"] = options
         return self._post("/export", body)
 
     def export_full(self) -> bytes:

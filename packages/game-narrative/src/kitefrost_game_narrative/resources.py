@@ -232,7 +232,7 @@ class LoreBibleResource(_BaseResource):
     """lore-bible - pack-specific resource."""
 
     def generate_lore_bible(self, project_id: str, params: dict[str, Any] | None = None) -> Any:
-        return self._t.post(f"/v1/projects/{quote(project_id)}/game-narrative/lore-bible/generate")
+        return self._t.post(f"/v1/projects/{quote(project_id)}/game-narrative/lore-bible/generate", params=params)
 
 class ScenesResource(_BaseResource):
     """scenes - pack-specific resource."""
@@ -251,6 +251,9 @@ class ScenesResource(_BaseResource):
 
     def get_scene(self, project_id: str, session_id: str) -> Any:
         return self._t.get(f"/v1/projects/{quote(project_id)}/game-narrative/scenes/{quote(session_id)}")
+
+    def list_scenes(self, project_id: str) -> Any:
+        return self._t.get(f"/v1/projects/{quote(project_id)}/game-narrative/scenes")
 
     def patch_scene(self, project_id: str, session_id: str, body: dict[str, Any]) -> Any:
         return self._t.patch(f"/v1/projects/{quote(project_id)}/game-narrative/scenes/{quote(session_id)}", json=body)
@@ -317,6 +320,9 @@ class StoryArcsResource(_BaseResource):
 
     def get_quest(self, project_id: str, quest_id: str) -> Any:
         return self._t.get(f"/v1/projects/{quote(project_id)}/game-narrative/story-arcs/{quote(quest_id)}")
+
+    def list_story_arcs(self, project_id: str) -> Any:
+        return self._t.get(f"/v1/projects/{quote(project_id)}/game-narrative/story-arcs")
 
     def patch_quest(self, project_id: str, quest_id: str, body: dict[str, Any]) -> Any:
         return self._t.patch(f"/v1/projects/{quote(project_id)}/game-narrative/story-arcs/{quote(quest_id)}", json=body)
