@@ -372,3 +372,87 @@ class TestFeedbackId:
             assert "[feedback_id=fbk_all]" in str(exc), (
                 f"{cls.__name__}.__str__ missing feedback_id"
             )
+
+
+# ---------------------------------------------------------------------------
+# FND-20261212-853 (billing-coverage-proof round 9 section 5): an unusable
+# model reply is refunded and answered 502 with a constant body.
+# ---------------------------------------------------------------------------
+
+# The wire body, byte for byte: OUTPUT_UNUSABLE_REST_BODY in
+# src/engine/billing/refund_fence.py. Top-level ``code`` is the generic
+# service_unavailable; the fixed code is under ``detail``.
+OUTPUT_UNUSABLE_BODY = (
+    b'{"error":"The model\'s reply could not be used; nothing was charged. Retry shortly.",'
+    b'"code":"service_unavailable","request_id":null,'
+    b'"detail":{"code":"output_unusable","message":"The model\'s reply could not be used; nothing was charged. '
+    b'Retry shortly."},'
+    b'"message":"A required backing service (database, LLM provider, etc.) is temporarily unavailable. '
+    b'Retry after a short delay.",'
+    b'"doc_url":"https://docs.kitefrost.ai/errors/service_unavailable","feedback_id":null}'
+)
+
+
+class TestOutputUnusable:
+    def test_502_output_unusable_raises_typed_error(self, httpx_mock: HTTPXMock):
+        from kitefrost import OutputUnusable
+
+        httpx_mock.add_response(
+            method="POST",
+            url=f"{BASE_URL}/v1/projects",
+            content=OUTPUT_UNUSABLE_BODY,
+            headers={"content-type": "application/json"},
+            status_code=502,
+        )
+        with pytest.raises(OutputUnusable) as exc:
+            Project(PROJECT_NAME, api_key=API_KEY, base_url=BASE_URL, report_errors=False)
+        err = exc.value
+        assert err.status_code == 502
+        assert err.code == "output_unusable"
+        assert err.retryable is True
+        assert (
+            str(err) == "The model's reply could not be used; nothing was charged. Retry shortly."
+        )
+
+    def test_existing_handlers_still_catch_it(self):
+        from kitefrost import OutputUnusable
+
+        err = OutputUnusable("x", status_code=502)
+        # Before OutputUnusable, the code-first lookup raised ServiceUnavailableError;
+        # a generic 5xx handler catches ServerError. Both keep working.
+        assert isinstance(err, ServiceUnavailableError)
+        assert isinstance(err, ServerError)
+        assert isinstance(err, KiteFrostError)
+
+    def test_other_502_is_not_output_unusable(self, httpx_mock: HTTPXMock):
+        from kitefrost import OutputUnusable
+
+        httpx_mock.add_response(
+            method="POST",
+            url=f"{BASE_URL}/v1/projects",
+            json={
+                "error": "Bad gateway",
+                "code": "service_unavailable",
+                "detail": {"code": "bad_gateway"},
+            },
+            status_code=502,
+        )
+        with pytest.raises(ServiceUnavailableError) as exc:
+            Project(PROJECT_NAME, api_key=API_KEY, base_url=BASE_URL, report_errors=False)
+        assert not isinstance(exc.value, OutputUnusable)
+        assert exc.value.message == "Bad gateway"  # the dict detail has no message: the error text, not the dict
+
+    def test_output_unusable_code_on_another_status_is_not_mapped(self, httpx_mock: HTTPXMock):
+        from kitefrost import OutputUnusable
+
+        httpx_mock.add_response(
+            method="POST",
+            url=f"{BASE_URL}/v1/projects",
+            content=OUTPUT_UNUSABLE_BODY,
+            headers={"content-type": "application/json"},
+            status_code=503,
+        )
+        with pytest.raises(ServiceUnavailableError) as exc:
+            Project(PROJECT_NAME, api_key=API_KEY, base_url=BASE_URL, report_errors=False)
+        assert not isinstance(exc.value, OutputUnusable)
+        assert isinstance(exc.value.message, str), "a dict detail is never the exception message"

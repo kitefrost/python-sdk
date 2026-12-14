@@ -63,6 +63,24 @@ class ContinuityResource(_BaseResource):
     def check_continuity(self, project_id: str) -> Any:
         return self._t.post(f"/v1/projects/{quote(project_id)}/game-narrative/continuity/check")
 
+    def create_audit_run(self, project_id: str) -> Any:
+        return self._t.post(f"/v1/projects/{quote(project_id)}/game-narrative/audit-runs")
+
+    def delete_audit_run(self, project_id: str, run_id: str) -> Any:
+        return self._t.delete(f"/v1/projects/{quote(project_id)}/game-narrative/audit-runs/{quote(run_id)}")
+
+    def get_audit_run(self, project_id: str, run_id: str) -> Any:
+        return self._t.get(f"/v1/projects/{quote(project_id)}/game-narrative/audit-runs/{quote(run_id)}")
+
+    def get_latest_audit_run(self, project_id: str) -> Any:
+        return self._t.get(f"/v1/projects/{quote(project_id)}/game-narrative/audit-runs/latest")
+
+    def list_audit_runs(self, project_id: str) -> Any:
+        return self._t.get(f"/v1/projects/{quote(project_id)}/game-narrative/audit-runs")
+
+    def set_audit_finding_state(self, project_id: str, run_id: str, finding_id: str, body: dict[str, Any]) -> Any:
+        return self._t.patch(f"/v1/projects/{quote(project_id)}/game-narrative/audit-runs/{quote(run_id)}/findings/{quote(finding_id)}", json=body)
+
 class DialogueResource(_BaseResource):
     """dialogue - pack-specific resource."""
 

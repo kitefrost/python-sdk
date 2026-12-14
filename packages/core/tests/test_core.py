@@ -144,3 +144,62 @@ def test_exception_str_with_dict_detail():
     assert e.detail == detail and e.retry_after == 3
     assert str(KiteFrostError({"code": "x"})) == "{'code': 'x'}"  # no message key -> repr
     assert str(AuthError("plain", status_code=401)) == "plain"
+
+
+# FND-20261212-853 (billing-coverage-proof round 9 section 5): an unusable model
+# reply is refunded and answered 502 with a constant body (OUTPUT_UNUSABLE_REST_BODY
+# in src/engine/billing/refund_fence.py, byte for byte).
+_OUTPUT_UNUSABLE_BODY = (
+    b'{"error":"The model\'s reply could not be used; nothing was charged. Retry shortly.",'
+    b'"code":"service_unavailable","request_id":null,'
+    b'"detail":{"code":"output_unusable","message":"The model\'s reply could not be used; nothing was charged. '
+    b'Retry shortly."},'
+    b'"message":"A required backing service (database, LLM provider, etc.) is temporarily unavailable. '
+    b'Retry after a short delay.",'
+    b'"doc_url":"https://docs.kitefrost.ai/errors/service_unavailable","feedback_id":null}'
+)
+
+
+def test_502_output_unusable_is_a_typed_server_error():
+    from kitefrost_core import OutputUnusable, ServerError
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            502, content=_OUTPUT_UNUSABLE_BODY, headers={"content-type": "application/json"}
+        )
+
+    core = _make_core(handler)
+    with pytest.raises(OutputUnusable) as exc:
+        core.projects.list()
+    err = exc.value
+    assert isinstance(err, ServerError)  # existing `except ServerError` keeps working
+    assert err.status_code == 502
+    assert err.code == "output_unusable"
+    assert err.retryable is True
+    assert str(err) == "The model's reply could not be used; nothing was charged. Retry shortly."
+
+
+@pytest.mark.parametrize(
+    ("status", "body"),
+    [
+        (502, {"error": "Bad gateway", "detail": {"code": "bad_gateway"}}),
+        # the top-level code is not the signal
+        (502, {"error": "Bad gateway", "code": "output_unusable"}),
+        (503, None),  # the same body on another status
+        (500, None),
+    ],
+)
+def test_other_5xx_stay_plain_server_errors(status, body):
+    from kitefrost_core import OutputUnusable, ServerError
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if body is None:
+            return httpx.Response(
+                status, content=_OUTPUT_UNUSABLE_BODY, headers={"content-type": "application/json"}
+            )
+        return httpx.Response(status, json=body)
+
+    core = _make_core(handler)
+    with pytest.raises(ServerError) as exc:
+        core.projects.list()
+    assert not isinstance(exc.value, OutputUnusable)

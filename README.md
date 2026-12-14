@@ -266,25 +266,31 @@ other methods, or use as an async context manager.
 
 All exceptions inherit from `kitefrost.KiteFrostError` and expose:
 - `.status_code` - HTTP status code
-- `.message` - human-readable error description
-- `.doc_url` - link to resolution guidance in the KiteFrost docs
+- `.message` - human-readable error description, always a string, never the raw response object: a structured
+  `detail` gives its `detail.message` (a validation list gives `"field: message"` per item), else the response's
+  `error` text, else the detail as JSON
+- `.feedback_id` - server-issued id (`fbk_...`) for this error instance, when the API sent one
 
 ### Exception reference
 
-| Exception | HTTP status | When raised |
-|-----------|-------------|-------------|
-| `AuthenticationError` | 401 | Missing or invalid API key |
-| `ForbiddenError` | 403 | Key exists but lacks permission for the operation |
-| `NotFoundError` | 404 | Project, entity, or resource does not exist |
+The SDK reads the response body's `code` first, then falls back to the HTTP status.
+
+| Exception | Raised for | When raised |
+|-----------|------------|-------------|
+| `AuthError` | 401, 403 | Missing or invalid API key, or the key lacks permission |
+| `ProjectNotFound` | 404 | The project (or another non-entity resource) does not exist |
+| `EntityNotFound` | 404 | The entity does not exist (the error detail names an entity) |
 | `ValidationError` | 422 | Malformed request payload |
-| `RateLimitError` | 429 | Too many requests; check `.retry_after` |
-| `ConflictError` | 409 | Conflicting state (e.g. duplicate entity ID) |
-| `BudgetExceededError` | 402 | API spend limit reached for the account |
-| `InvalidBYOKKeyError` | 401 | BYOK key was rejected by the upstream provider |
-| `ContentPolicyViolationError` | 422 | Prompt or content failed moderation |
-| `ServiceUnavailableError` | 503 | Server temporarily unavailable |
-| `SessionExpiredError` | 410 | Session has expired and cannot be resumed |
+| `EntitySchemaError` | 422 | An entity write failed its schema; `.entity_type` and `.errors` list the fields |
+| `RateLimited` | 429 or `code` `rate_limited` | Too many requests; check `.retry_after` (seconds) |
+| `BudgetExceededError` | `code` `budget_exceeded` | The request would exceed the account or project budget |
+| `InvalidBYOKKeyError` | `code` `invalid_byok_key` | The BYOK key was rejected by the upstream provider |
+| `ContentPolicyViolationError` | `code` `content_policy_violation` | Prompt or content failed moderation |
+| `ServiceUnavailableError` | `code` `service_unavailable` | A service is temporarily unavailable |
+| `SessionExpiredError` | `code` `session_expired` | The session has expired |
 | `ServerError` | 5xx | Unexpected server error |
+| `OutputUnusable` | 502 with `detail.code` `output_unusable` | The model's reply could not be used; nothing was charged, retry as is. Subclasses both `ServiceUnavailableError` and `ServerError` |
+| `KiteFrostError` | any other error status | Base class; catch it last |
 
 ### Basic example
 
@@ -294,12 +300,11 @@ import kitefrost
 try:
     project = kitefrost.Project("my-project", api_key="sk_invalid")
     project.entity("hero", type="player", name="Alice")
-except kitefrost.AuthenticationError as e:
+except kitefrost.AuthError as e:
     print(f"Bad API key: {e.message}")
-    print(f"Help: {e.doc_url}")
-except kitefrost.NotFoundError as e:
+except (kitefrost.ProjectNotFound, kitefrost.EntityNotFound) as e:
     print(f"Not found: {e.message}")
-except kitefrost.RateLimitError as e:
+except kitefrost.RateLimited as e:
     print(f"Rate limited - retry after {e.retry_after}s")
 except kitefrost.KiteFrostError as e:
     print(f"API error {e.status_code}: {e.message}")
@@ -307,22 +312,21 @@ except kitefrost.KiteFrostError as e:
 
 ### BYOK error handling
 
-When using a Bring Your Own Key (BYOK) configuration, the upstream provider may
-reject the key independently of your KiteFrost credentials. Handle both cases:
+When your account uses a Bring Your Own Key (BYOK) configuration, the upstream provider may
+reject that key independently of your KiteFrost credentials. Handle both cases:
 
 ```python
 import kitefrost
 
-project = kitefrost.Project("my-project", api_key="sk_...", byok_key="sk-openai-...")
+project = kitefrost.Project("my-project", api_key="sk_...")
 
 try:
     response = project.generate(entity="npc", player="alice", prompt="Hello")
 except kitefrost.InvalidBYOKKeyError as e:
-    # The BYOK key was rejected by the upstream provider (e.g. OpenAI).
+    # The BYOK key was rejected by the upstream provider.
     # Check the key in your KiteFrost dashboard, then retry.
     print(f"BYOK key rejected: {e.message}")
-    print(f"Resolution: {e.doc_url}")
-except kitefrost.AuthenticationError as e:
+except kitefrost.AuthError as e:
     # KiteFrost API key itself is invalid.
     print(f"KiteFrost auth failed: {e.message}")
 except kitefrost.BudgetExceededError as e:

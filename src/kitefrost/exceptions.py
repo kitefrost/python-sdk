@@ -170,6 +170,19 @@ class SessionExpiredError(KiteFrostError):
     """Raised when the session token has expired and re-authentication is required."""
 
 
+class OutputUnusable(ServiceUnavailableError, ServerError):
+    """Raised when the model's reply could not be used (HTTP 502, ``detail.code`` ``output_unusable``).
+
+    Nothing was charged: the Story Units for the call were refunded. The request is safe to retry
+    as is. The response's top-level ``code`` is ``service_unavailable``, which this SDK mapped to
+    :class:`ServiceUnavailableError` before this class existed; it subclasses both that and
+    :class:`ServerError`, so either existing ``except`` still catches it.
+    """
+
+    code = "output_unusable"
+    retryable = True
+
+
 # Map machine-readable error code strings to exception classes.
 # Used by _transport to check code field before falling back to HTTP status.
 _CODE_TO_EXCEPTION: dict[str, type[KiteFrostError]] = {

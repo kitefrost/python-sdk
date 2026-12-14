@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import httpx
@@ -12,6 +13,7 @@ from .exceptions import (
     EntityNotFound,
     EntitySchemaError,
     KiteFrostError,
+    OutputUnusable,
     ProjectNotFound,
     RateLimited,
     ServerError,
@@ -32,6 +34,37 @@ def _default_headers(api_key: str) -> dict[str, str]:
     }
 
 
+def _detail_message(body: Any, text: str) -> str:
+    """The readable message of an error body; never the raw dict or list (FND-20261212-867).
+
+    A string ``detail`` is used as is; a dict ``detail`` gives its ``message``; a list ``detail`` (FastAPI's 422
+    items) gives ``"loc: msg"`` per item. Otherwise the body's ``error``/``message`` text, then the detail as JSON,
+    then the response text.
+    """
+    if not isinstance(body, dict):
+        return text
+    detail = body.get("detail")
+    if isinstance(detail, str) and detail:
+        return detail
+    if isinstance(detail, dict) and isinstance(detail.get("message"), str) and detail["message"]:
+        return detail["message"]
+    if isinstance(detail, list) and detail:
+        parts = []
+        for item in detail:
+            if isinstance(item, dict) and isinstance(item.get("msg"), str):
+                loc = ".".join(str(p) for p in item.get("loc") or [])
+                parts.append(f"{loc}: {item['msg']}" if loc else item["msg"])
+            else:
+                parts.append(str(item))
+        return "; ".join(parts)
+    for key in ("error", "message"):
+        if isinstance(body.get(key), str) and body[key]:
+            return body[key]
+    if detail:
+        return json.dumps(detail, default=str)
+    return text
+
+
 def _raise_for_response(response: httpx.Response, path: str) -> None:
     """Map error responses to typed SDK exceptions.
 
@@ -45,15 +78,28 @@ def _raise_for_response(response: httpx.Response, path: str) -> None:
     body: dict[str, Any] = {}
     try:
         body = response.json()
-        detail: str = (
-            body.get("detail") or body.get("error") or body.get("message") or response.text
-        )
     except Exception:
-        detail = response.text
+        body = {}
+    detail: str = _detail_message(body, response.text)
 
     # Code-first: check the machine-readable code field before HTTP status
     error_code: str | None = body.get("code") if isinstance(body, dict) else None
     feedback_id: str | None = body.get("feedback_id") if isinstance(body, dict) else None
+
+    # The model's reply could not be used; the call was refunded (502, fixed code under ``detail``;
+    # the top-level ``code`` is the generic ``service_unavailable``, so this comes first).
+    body_detail = body.get("detail") if isinstance(body, dict) else None
+    if (
+        status == 502
+        and isinstance(body_detail, dict)
+        and body_detail.get("code") == OutputUnusable.code
+    ):
+        message = body_detail.get("message")
+        raise OutputUnusable(
+            message if isinstance(message, str) else "The model's reply could not be used.",
+            status_code=502,
+            feedback_id=feedback_id,
+        )
     if error_code and error_code in _CODE_TO_EXCEPTION:
         exc_cls = _CODE_TO_EXCEPTION[error_code]
         if exc_cls is RateLimited:

@@ -102,3 +102,14 @@ class RateLimited(KiteFrostError):
 
 class ServerError(KiteFrostError):
     """Raised on unexpected 5xx responses from the KiteFrost API."""
+
+
+class OutputUnusable(ServerError):
+    """Raised when the model's reply could not be used (HTTP 502, ``detail.code`` ``output_unusable``).
+
+    Nothing was charged: the Story Units for the call were refunded. The request is safe to retry
+    as is. A subclass of :class:`ServerError`, so an existing ``except ServerError`` still catches it.
+    """
+
+    code = "output_unusable"
+    retryable = True

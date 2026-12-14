@@ -16,6 +16,7 @@ from .exceptions import (
     AuthError,
     KiteFrostError,
     NotFoundError,
+    OutputUnusable,
     RateLimited,
     ServerError,
     ValidationError,
@@ -155,8 +156,17 @@ def _raise_for_response(response: httpx.Response) -> None:
                 pass
         raise RateLimited(detail, retry_after=retry_after, feedback_id=feedback_id)
     if status >= 500:
+        if status == 502 and _detail_code(body) == OutputUnusable.code:
+            raise OutputUnusable(body["detail"], status_code=502, feedback_id=feedback_id)
         raise ServerError(detail, status_code=status, feedback_id=feedback_id)
     raise KiteFrostError(detail, status_code=status, feedback_id=feedback_id)
+
+
+def _detail_code(body: dict[str, Any]) -> str | None:
+    """The fixed code under ``detail`` (the error envelope's top-level ``code`` is the generic one)."""
+    detail = body.get("detail")
+    code = detail.get("code") if isinstance(detail, dict) else None
+    return code if isinstance(code, str) else None
 
 
 class Transport:
